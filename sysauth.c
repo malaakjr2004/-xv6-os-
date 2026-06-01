@@ -52,6 +52,22 @@ kwrite_file(char *path, char *buf, int len)
 }
 
 static int
+koverwrite_file(char *path, char *buf, int len)
+{
+    struct inode *ip;
+    begin_op();
+    ip = namei(path);
+    if(ip == 0){ end_op(); return -1; }
+    ilock(ip);
+    writei(ip, buf, 0, len);
+    ip->size = len;
+    iupdate(ip);
+    iunlockput(ip);
+    end_op();
+    return 0;
+}
+
+static int
 parse_line(char *line, char *uname, unsigned int *hash, int *uid, int *gid)
 {
     char *p = line;
@@ -127,6 +143,7 @@ sys_login(void)
         if(*end == '\n') end++;
         line = end;
     }
+    audit_log_denied_login(username);
     return -1;
 }
 
@@ -178,8 +195,42 @@ sys_useradd(void)
 int
 sys_userdel(void)
 {
+    char *username;
+    if(argstr(0, &username) < 0) return -1;
     if(myproc()->uid != 0) return -1;
-    return 0;
+
+    char buf[512];
+    if(kread_file("/etc/passwd", buf, sizeof(buf)) < 0)
+        return -1;
+
+    char newbuf[512];
+    char *src = buf;
+    char *dst = newbuf;
+    int found = 0;
+
+    while(*src){
+        char *line = src;
+        char *end = src;
+        while(*end && *end != '\n') end++;
+        if(*end == '\n') end++;
+
+        char uname[16];
+        int ui = 0;
+        char *p = line;
+        while(*p && *p != ':' && ui < 15) uname[ui++] = *p++;
+        uname[ui] = 0;
+
+        if(strncmp(uname, username, 16) == 0){
+            found = 1;
+        } else {
+            char *s = line;
+            while(s < end) *dst++ = *s++;
+        }
+        src = end;
+    }
+
+    if(!found) return -1;
+    return koverwrite_file("/etc/passwd", newbuf, dst - newbuf);
 }
 
 int
@@ -191,5 +242,51 @@ sys_passwd(void)
     struct proc *p = myproc();
     if(p->uid != 0 && strncmp(p->username, username, 16) != 0)
         return -1;
-    return 0;
+
+    unsigned int newhash = hash_password(newpass);
+
+    char buf[512];
+    if(kread_file("/etc/passwd", buf, sizeof(buf)) < 0)
+        return -1;
+
+    char newbuf[512];
+    char *src = buf;
+    char *dst = newbuf;
+    int found = 0;
+
+    while(*src){
+        char *line = src;
+        char *end = src;
+        while(*end && *end != '\n') end++;
+        if(*end == '\n') end++;
+
+        char uname[16];
+        int ui = 0;
+        char *p2 = line;
+        while(*p2 && *p2 != ':' && ui < 15) uname[ui++] = *p2++;
+        uname[ui] = 0;
+
+        if(strncmp(uname, username, 16) == 0){
+            found = 1;
+            char *u = uname;
+            while(*u) *dst++ = *u++;
+            *dst++ = ':';
+            char tmp[12];
+            int ti = 0;
+            unsigned int hh = newhash;
+            if(hh == 0){ tmp[ti++] = '0'; }
+            else { while(hh){ tmp[ti++] = '0' + (hh % 10); hh /= 10; } }
+            for(int i = ti-1; i >= 0; i--) *dst++ = tmp[i];
+            p2++;
+            while(*p2 && *p2 != ':') p2++;
+            while(p2 < end) *dst++ = *p2++;
+        } else {
+            char *s = line;
+            while(s < end) *dst++ = *s++;
+        }
+        src = end;
+    }
+
+    if(!found) return -1;
+    return koverwrite_file("/etc/passwd", newbuf, dst - newbuf);
 }

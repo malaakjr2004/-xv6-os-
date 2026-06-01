@@ -5,6 +5,8 @@
 #include "types.h"
 #include "defs.h"
 #include "param.h"
+#include "mmu.h"
+#include "proc.h"
 #include "fs.h"
 #include "spinlock.h"
 #include "sleeplock.h"
@@ -105,8 +107,9 @@ fileread(struct file *f, char *addr, int n)
   if(f->type == FD_INODE){
     ilock(f->ip);
     if(!check_perm(f->ip, 0)){
+      audit_log_perm_denied(myproc()->uid, (int)f->ip->uid, 0);
       iunlock(f->ip);
-      return -1;//here zawdit
+      return -1;
     }
     if((r = readi(f->ip, addr, f->off, n)) > 0)
       f->off += r;
@@ -144,9 +147,11 @@ filewrite(struct file *f, char *addr, int n)
       begin_op();
       ilock(f->ip);
       if(!check_perm(f->ip, 1)){
-      iunlock(f->ip);
-      return -1;//added
-    }
+        audit_log_perm_denied(myproc()->uid, (int)f->ip->uid, 1);
+        iunlock(f->ip);
+        end_op();
+        return -1;
+      }
       if ((r = writei(f->ip, addr + i, f->off, n1)) > 0)
         f->off += r;
       iunlock(f->ip);

@@ -28,7 +28,6 @@
 // ── [SECURITY] Medical-device security syscalls ───────────────────────────────
 #define SYS_login      22
 #define SYS_logout     30
-#define SYS_logout     30
 #define SYS_whoami     23
 #define SYS_useradd    24
 #define SYS_userdel    25

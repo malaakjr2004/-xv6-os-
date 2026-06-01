@@ -90,5 +90,6 @@ sys_logout(void)
   struct proc *p = myproc();
   p->uid = -1;
   p->gid = -1;
+  p->username[0] = 0;
   return 0;
 }

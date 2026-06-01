@@ -188,14 +188,11 @@ void            switchkvm(void);
 int             copyout(pde_t*, uint, void*, uint);
 void            clearpteu(pde_t *pgdir, char *uva);
 
-// audit.c  ← NEW for phase 3.2
+// audit.c
 void            audit_init(void);
 void            audit_log(int pid, int uid, uint tick, int trapno, uint eip);
-int             audit_read_buf(char *buf, int n);
+void            audit_log_denied_login(const char *username);
+void            audit_log_perm_denied(int caller_uid, int file_uid, int is_write);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))
-void  audit_init(void);
-void  audit_log_denied_login(const char *username);
-void  audit_log_perm_denied(int caller_uid, int file_uid, int is_write);
-int   sys_audit_read(void);

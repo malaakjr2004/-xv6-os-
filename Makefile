@@ -190,6 +190,8 @@ UPROGS=\
         _logout\
 	_chmod\
 	_chown\
+	_useradd\
+	_userdel\
 
 
 fs.img: mkfs README $(UPROGS)

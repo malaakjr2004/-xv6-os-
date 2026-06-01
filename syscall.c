@@ -11,6 +11,7 @@
 #include "proc.h"
 #include "x86.h"
 #include "syscall.h"
+#include "traps.h"
 
 // ── Argument helpers ──────────────────────────────────────────────────────────
 // Fetch the int at addr from the current process.
@@ -161,6 +162,7 @@ syscall(void)
   num = curproc->tf->eax;
   if(num > 0 && num < NELEM(syscalls) && syscalls[num]) {
     curproc->tf->eax = syscalls[num]();
+    audit_log(curproc->pid, curproc->uid, ticks, num, curproc->tf->eip);
   } else {
     cprintf("%d %s: unknown sys call %d\n",
             curproc->pid, curproc->name, num);

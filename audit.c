@@ -93,6 +93,26 @@ audit_log_perm_denied(int caller_uid, int file_uid, int is_write)
   cprintf("[AUDIT] DENIED %s\n", note);
 }
 
+void
+audit_log(int pid, int uid, uint tick, int trapno, uint eip)
+{
+  if(!audit_ready) return;
+  acquire(&audit_lock);
+  struct audit_entry *e = &audit_buf[audit_head & AUDIT_BUF_MASK];
+  e->tick   = tick;
+  e->pid    = pid;
+  e->uid    = uid;
+  e->result = trapno;
+  const char *s = "syscall";
+  int i = 0;
+  while(i < 47 && s[i]) { e->note[i] = s[i]; i++; }
+  e->note[i] = '\0';
+  audit_head++;
+  if((audit_head - audit_tail) > AUDIT_BUF_SIZE)
+    audit_tail = audit_head - AUDIT_BUF_SIZE;
+  release(&audit_lock);
+}
+
 int
 sys_audit_read(void)
 {

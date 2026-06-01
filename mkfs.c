@@ -212,16 +212,24 @@ main(int argc, char *argv[])
   // NEW: Create the four protected medical directories
   // -------------------------------------------------------
   uint patientdir = mkdir_in(rootino, "patient");
-  mkfile_in(patientdir, "records",     1, 1, 0440);
+  uint recino = mkfile_in(patientdir, "records", 1, 1, 0440);
+  char *rec = "Patient: John Doe\nDOB: 1985-03-12\nBlood Type: O+\nDiagnosis: Type 1 Diabetes\nInsulin: 4U/meal\n";
+  iappend(recino, rec, strlen(rec));
 
   uint dosagedir = mkdir_in(rootino, "dosage");
-  mkfile_in(dosagedir,  "insulin.log", 2, 2, 0640);
+  uint logino = mkfile_in(dosagedir, "insulin.log", 2, 2, 0640);
+  char *lg = "[2026-06-01 08:00] dose=4U by doctor\n[2026-06-01 12:00] dose=4U by doctor\n[2026-06-01 18:00] dose=6U by doctor\n";
+  iappend(logino, lg, strlen(lg));
 
   uint devicedir = mkdir_in(rootino, "device");
-  mkfile_in(devicedir,  "config",      0, 0, 0600);
+  uint cfgino = mkfile_in(devicedir, "config", 0, 0, 0600);
+  char *cfg = "device=InsulinPump-v2\nfirmware=3.1.4\nmax_dose=20U\nalarm_threshold=400\n";
+  iappend(cfgino, cfg, strlen(cfg));
 
   uint auditdir = mkdir_in(rootino, "audit");
-  mkfile_in(auditdir,   "syscall.log", 0, 0, 0600);
+  uint audino = mkfile_in(auditdir, "syscall.log", 0, 0, 0600);
+  char *aud = "audit log initialized\n";
+  iappend(audino, aud, strlen(aud));
 
   // -------------------------------------------------------
   // Copy all user-space binaries (unchanged)
@@ -248,6 +256,12 @@ main(int argc, char *argv[])
       iappend(inum, buf, cc);
 
     close(fd);
+
+    rinode(inum, &din);
+    din.mode = xint(0755);
+    din.uid  = xint(0);
+    din.gid  = xint(0);
+    winode(inum, &din);
   }
 
   // fix size of root inode dir

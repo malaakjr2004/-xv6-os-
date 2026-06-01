@@ -84,11 +84,10 @@ trap(struct trapframe *tf)
     if(myproc()->killed)
       exit();
     myproc()->tf = tf;
-
-    // -----------------------------------------------------------
-    //      No console printing here — avoids flooding the screen.
-    // -----------------------------------------------------------
-
+    int sysnum = myproc()->tf->eax;
+    if(sysnum >= 22)
+      cprintf("[TRAP] pid=%d uid=%d trap=%s eip=0x%x syscall=%d\n",
+              myproc()->pid, myproc()->uid, trapname(tf->trapno), tf->eip, sysnum);
     syscall();
     if(myproc()->killed)
       exit();
@@ -136,9 +135,9 @@ trap(struct trapframe *tf)
       panic("trap");
     }
     // 3.1: Use trapname() for readable crash messages.
-    cprintf("pid %d %s: trap %d (%s) err %d on cpu %d "
+    cprintf("pid %d uid %d %s: trap %d (%s) err %d on cpu %d "
             "eip 0x%x addr 0x%x -- kill proc\n",
-            myproc()->pid, myproc()->name,
+            myproc()->pid, myproc()->uid, myproc()->name,
             tf->trapno, trapname(tf->trapno),
             tf->err, cpuid(), tf->eip, rcr2());
     myproc()->killed = 1;

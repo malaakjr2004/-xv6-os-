@@ -26,7 +26,8 @@ check_perm(struct inode *ip, int access)
 {
   struct proc *p = myproc();
   if(p == 0) return 1;
-  if(p->uid == 0) return 1;  // admin bypasses everything
+  if(p->uid == 0) return 1;
+  if(ip->type == T_DEV) return 1;
 
   uint mode = ip->mode;
   int is_owner = ((int)ip->uid == p->uid);
