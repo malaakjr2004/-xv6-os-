@@ -20,6 +20,23 @@
 #include "fs.h"
 #include "buf.h"
 #include "file.h"
+int
+check_perm(struct inode *ip, int access)
+// access: 0=read, 1=write, 2=exec
+{
+  struct proc *p = myproc();
+  if(p == 0) return 1;
+  if(p->uid == 0) return 1;  // admin bypasses everything
+
+  uint mode = ip->mode;
+  int is_owner = ((int)ip->uid == p->uid);
+  int bits = is_owner ? ((mode >> 6) & 7) : (mode & 7);
+
+  if(access == 0 && !(bits & 4)) return 0;
+  if(access == 1 && !(bits & 2)) return 0;
+  if(access == 2 && !(bits & 1)) return 0;
+  return 1;
+}
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
 static void itrunc(struct inode*);
@@ -303,6 +320,9 @@ ilock(struct inode *ip)
     ip->minor = dip->minor;
     ip->nlink = dip->nlink;
     ip->size = dip->size;
+    ip->mode = dip->mode;//zawdna dol bardo wa el ta7tihom
+    ip->uid  = dip->uid;
+    ip->gid  = dip->gid;
     memmove(ip->addrs, dip->addrs, sizeof(ip->addrs));
     brelse(bp);
     ip->valid = 1;

@@ -24,6 +24,17 @@ char* sbrk(int);
 int sleep(int);
 int uptime(void);
 
+// [SECURITY] syscalls
+int login(char *username, char *password);
+int logout(void);
+int whoami(char*);
+int useradd(char *username, char *password, int uid);
+int userdel(char *username);
+int passwd(char *username, char *newpass);
+int chmod(char *path, int mode);
+int chown(char *path, int uid, int gid);
+int audit_read(void *buf, int count);
+
 // ulib.c
 int stat(const char*, struct stat*);
 char* strcpy(char*, const char*);

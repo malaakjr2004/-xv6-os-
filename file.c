@@ -104,6 +104,10 @@ fileread(struct file *f, char *addr, int n)
     return piperead(f->pipe, addr, n);
   if(f->type == FD_INODE){
     ilock(f->ip);
+    if(!check_perm(f->ip, 0)){
+      iunlock(f->ip);
+      return -1;//here zawdit
+    }
     if((r = readi(f->ip, addr, f->off, n)) > 0)
       f->off += r;
     iunlock(f->ip);
@@ -139,6 +143,10 @@ filewrite(struct file *f, char *addr, int n)
 
       begin_op();
       ilock(f->ip);
+      if(!check_perm(f->ip, 1)){
+      iunlock(f->ip);
+      return -1;//added
+    }
       if ((r = writei(f->ip, addr + i, f->off, n1)) > 0)
         f->off += r;
       iunlock(f->ip);

@@ -24,6 +24,7 @@ void            panic(char*) __attribute__((noreturn));
 
 // exec.c
 int             exec(char*, char**);
+int             getuid(void);
 
 // file.c
 struct file*    filealloc(void);
@@ -52,6 +53,7 @@ struct inode*   nameiparent(char*, char*);
 int             readi(struct inode*, char*, uint, uint);
 void            stati(struct inode*, struct stat*);
 int             writei(struct inode*, char*, uint, uint);
+int             check_perm(struct inode*, int);
 
 // ide.c
 void            ideinit(void);
@@ -186,5 +188,14 @@ void            switchkvm(void);
 int             copyout(pde_t*, uint, void*, uint);
 void            clearpteu(pde_t *pgdir, char *uva);
 
+// audit.c  ← NEW for phase 3.2
+void            audit_init(void);
+void            audit_log(int pid, int uid, uint tick, int trapno, uint eip);
+int             audit_read_buf(char *buf, int n);
+
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))
+void  audit_init(void);
+void  audit_log_denied_login(const char *username);
+void  audit_log_perm_denied(int caller_uid, int file_uid, int is_write);
+int   sys_audit_read(void);

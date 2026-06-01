@@ -26,7 +26,11 @@ exec(char *path, char **argv)
     cprintf("exec: fail\n");
     return -1;
   }
-  ilock(ip);
+  ilock(ip);//added here
+  if(!check_perm(ip, 2)){
+    iunlockput(ip);
+    return -1;
+  }
   pgdir = 0;
 
   // Check ELF header

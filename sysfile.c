@@ -267,7 +267,7 @@ create(char *path, short type, short major, short minor)
   iupdate(ip);
 
   if(type == T_DIR){  // Create . and .. entries.
-    dp->nlink++;  // for ".."
+    dp->nlink++;      // for ".."
     iupdate(dp);
     // No ip->nlink++ for ".": avoid cyclic ref count.
     if(dirlink(ip, ".", ip->inum) < 0 || dirlink(ip, "..", dp->inum) < 0)
@@ -307,6 +307,17 @@ sys_open(void)
       return -1;
     }
     ilock(ip);
+
+    // [SECURITY] Permission check: map omode to read/write need
+    int need_read  = !(omode & O_WRONLY);
+    int need_write = (omode & O_WRONLY) || (omode & O_RDWR);
+    if((need_read  && !check_perm(ip, 0)) ||
+       (need_write && !check_perm(ip, 1))){
+      iunlockput(ip);
+      end_op();
+      return -1;
+    }
+
     if(ip->type == T_DIR && omode != O_RDONLY){
       iunlockput(ip);
       end_op();
@@ -357,8 +368,8 @@ sys_mknod(void)
 
   begin_op();
   if((argstr(0, &path)) < 0 ||
-     argint(1, &major) < 0 ||
-     argint(2, &minor) < 0 ||
+     argint(1, &major) < 0  ||
+     argint(2, &minor) < 0  ||
      (ip = create(path, T_DEV, major, minor)) == 0){
     end_op();
     return -1;
@@ -374,7 +385,7 @@ sys_chdir(void)
   char *path;
   struct inode *ip;
   struct proc *curproc = myproc();
-  
+
   begin_op();
   if(argstr(0, &path) < 0 || (ip = namei(path)) == 0){
     end_op();
@@ -400,9 +411,9 @@ sys_exec(void)
   int i;
   uint uargv, uarg;
 
-  if(argstr(0, &path) < 0 || argint(1, (int*)&uargv) < 0){
+  if(argstr(0, &path) < 0 || argint(1, (int*)&uargv) < 0)
     return -1;
-  }
+
   memset(argv, 0, sizeof(argv));
   for(i=0;; i++){
     if(i >= NELEM(argv))
@@ -440,5 +451,63 @@ sys_pipe(void)
   }
   fd[0] = fd0;
   fd[1] = fd1;
+  return 0;
+}
+
+// [SECURITY] sys_chmod — change file permission bits
+// Only the file's owner or uid=0 (admin) may change permissions.
+// syscall number: SYS_chmod = 27
+int
+sys_chmod(void)
+{
+  char *path;
+  int mode;
+  struct inode *ip;
+
+  if(argstr(0, &path) < 0 || argint(1, &mode) < 0)
+    return -1;
+  begin_op();
+  if((ip = namei(path)) == 0){
+    end_op();
+    return -1;
+  }
+  ilock(ip);
+  if(myproc()->uid != 0 && myproc()->uid != (int)ip->uid){
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+  ip->mode = mode;
+  iupdate(ip);
+  iunlockput(ip);
+  end_op();
+  return 0;
+}
+
+// [SECURITY] sys_chown — change file owner and group
+// Only uid=0 (admin) may change ownership.
+// syscall number: SYS_chown = 28
+int
+sys_chown(void)
+{
+  char *path;
+  int uid, gid;
+  struct inode *ip;
+
+  if(argstr(0, &path) < 0 || argint(1, &uid) < 0 || argint(2, &gid) < 0)
+    return -1;
+  if(myproc()->uid != 0)
+    return -1;
+  begin_op();
+  if((ip = namei(path)) == 0){
+    end_op();
+    return -1;
+  }
+  ilock(ip);
+  ip->uid = uid;
+  ip->gid = gid;
+  iupdate(ip);
+  iunlockput(ip);
+  end_op();
   return 0;
 }

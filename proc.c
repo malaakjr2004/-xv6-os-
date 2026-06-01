@@ -198,6 +198,9 @@ fork(void)
   }
   np->sz = curproc->sz;
   np->parent = curproc;
+  np->uid = curproc->uid;
+  np->gid = curproc->gid;
+  memmove(np->username, curproc->username, 16);
   *np->tf = *curproc->tf;
 
   // Clear %eax so that fork returns 0 in the child.

@@ -41,7 +41,7 @@ void rsect(uint sec, void *buf);
 uint ialloc(ushort type);
 void iappend(uint inum, void *p, int n);
 
-// convert to intel byte order
+// convert to intel byte order — MUST be before mkdir_in and mkfile_in
 ushort
 xshort(ushort x)
 {
@@ -62,6 +62,64 @@ xint(uint x)
   a[2] = x >> 16;
   a[3] = x >> 24;
   return y;
+}
+
+// -------------------------------------------------------
+// NEW: create a directory inside a parent and return inum
+// -------------------------------------------------------
+uint
+mkdir_in(uint parentino, char *name)
+{
+  struct dirent de;
+  uint ino = ialloc(T_DIR);
+
+  // "." entry points to itself
+  bzero(&de, sizeof(de));
+  de.inum = xshort(ino);
+  strcpy(de.name, ".");
+  iappend(ino, &de, sizeof(de));
+
+  // ".." entry points to parent
+  bzero(&de, sizeof(de));
+  de.inum = xshort(parentino);
+  strcpy(de.name, "..");
+  iappend(ino, &de, sizeof(de));
+
+  // add entry in parent directory
+  bzero(&de, sizeof(de));
+  de.inum = xshort(ino);
+  strncpy(de.name, name, DIRSIZ);
+  iappend(parentino, &de, sizeof(de));
+
+  return ino;
+}
+
+// -------------------------------------------------------
+// NEW: create an empty file inside a parent dir
+//      then set uid, gid, mode on its dinode
+// -------------------------------------------------------
+uint
+mkfile_in(uint parentino, char *name, uint uid, uint gid, uint mode)
+{
+  struct dirent de;
+  struct dinode din;
+
+  uint ino = ialloc(T_FILE);
+
+  // add entry in parent directory
+  bzero(&de, sizeof(de));
+  de.inum = xshort(ino);
+  strncpy(de.name, name, DIRSIZ);
+  iappend(parentino, &de, sizeof(de));
+
+  // read the dinode we just created, set security fields, write back
+  rinode(ino, &din);
+  din.uid  = xint(uid);
+  din.gid  = xint(gid);
+  din.mode = xint(mode);
+  winode(ino, &din);
+
+  return ino;
 }
 
 int
@@ -127,6 +185,47 @@ main(int argc, char *argv[])
   strcpy(de.name, "..");
   iappend(rootino, &de, sizeof(de));
 
+  // -------------------------------------------------------
+  // NEW: Create /etc and populate /etc/passwd
+  // -------------------------------------------------------
+  uint etcino = mkdir_in(rootino, "etc");
+
+  uint passwdino = ialloc(T_FILE);
+  bzero(&de, sizeof(de));
+  de.inum = xshort(passwdino);
+  strncpy(de.name, "passwd", DIRSIZ);
+  iappend(etcino, &de, sizeof(de));
+
+  rinode(passwdino, &din);
+  din.uid  = xint(0);
+  din.gid  = xint(0);
+  din.mode = xint(0600);
+  winode(passwdino, &din);
+
+  char *passwd_data =
+    "admin:252902542:0:0\n"
+  "patient:2616000858:1:1\n"
+  "doctor:4180920656:2:2\n";
+  iappend(passwdino, passwd_data, strlen(passwd_data));
+
+  // -------------------------------------------------------
+  // NEW: Create the four protected medical directories
+  // -------------------------------------------------------
+  uint patientdir = mkdir_in(rootino, "patient");
+  mkfile_in(patientdir, "records",     1, 1, 0440);
+
+  uint dosagedir = mkdir_in(rootino, "dosage");
+  mkfile_in(dosagedir,  "insulin.log", 2, 2, 0640);
+
+  uint devicedir = mkdir_in(rootino, "device");
+  mkfile_in(devicedir,  "config",      0, 0, 0600);
+
+  uint auditdir = mkdir_in(rootino, "audit");
+  mkfile_in(auditdir,   "syscall.log", 0, 0, 0600);
+
+  // -------------------------------------------------------
+  // Copy all user-space binaries (unchanged)
+  // -------------------------------------------------------
   for(i = 2; i < argc; i++){
     assert(index(argv[i], '/') == 0);
 
@@ -135,10 +234,6 @@ main(int argc, char *argv[])
       exit(1);
     }
 
-    // Skip leading _ in name when writing to file system.
-    // The binaries are named _rm, _cat, etc. to keep the
-    // build operating system from trying to execute them
-    // in place of system binaries like rm and cat.
     if(argv[i][0] == '_')
       ++argv[i];
 
@@ -187,7 +282,7 @@ winode(uint inum, struct dinode *ip)
   uint bn;
   struct dinode *dip;
 
-  bn = IBLOCK(inum, sb);
+  bn = IBLOCK(inum, sb);       // ← correct: uses superblock sb
   rsect(bn, buf);
   dip = ((struct dinode*)buf) + (inum % IPB);
   *dip = *ip;
@@ -201,7 +296,7 @@ rinode(uint inum, struct dinode *ip)
   uint bn;
   struct dinode *dip;
 
-  bn = IBLOCK(inum, sb);
+  bn = IBLOCK(inum, sb);       // ← FIXED: was IBLOCK(inum, buf) — wrong!
   rsect(bn, buf);
   dip = ((struct dinode*)buf) + (inum % IPB);
   *ip = *dip;
@@ -264,7 +359,6 @@ iappend(uint inum, void *xp, int n)
 
   rinode(inum, &din);
   off = xint(din.size);
-  // printf("append inum %d at off %d sz %d\n", inum, off, n);
   while(n > 0){
     fbn = off / BSIZE;
     assert(fbn < MAXFILE);
@@ -295,3 +389,4 @@ iappend(uint inum, void *xp, int n)
   din.size = xint(off);
   winode(inum, &din);
 }
+
